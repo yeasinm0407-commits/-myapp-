@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Room Duty Roster</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f4f7f6; margin: 0; padding: 20px; color: #333; }
+    .container { max-width: 900px; margin: auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    h1, h2 { color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    .card { background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
+    input, select, textarea, button { padding: 10px; margin: 5px 0; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1d4ed8; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: center; }
+    th { background: #1e293b; color: #fff; }
+    .comment-box { background: #fff; border-left: 4px solid #2563eb; padding: 10px 15px; margin-top: 10px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🏠 Room Duty Roster (Live)</h1>
+
+    <!-- লগইন সেকশন -->
+    <div id="loginSection" class="card">
+      <h2>🔐 লগইন / প্রোফাইল চালু করুন</h2>
+      <input type="text" id="userName" placeholder="আপনার নাম লিখুন">
+      <select id="userRole" onchange="togglePin()">
+        <option value="roommate">Roommate (সদস্য)</option>
+        <option value="admin">Admin (ম্যানেজার)</option>
+      </select>
+      <input type="password" id="adminPin" class="hidden" placeholder="Admin PIN দিন">
+      <button onclick="loginUser()">প্রবেশ করুন</button>
+    </div>
+
+    <!-- ড্যাশবোর্ড সেকশন -->
+    <div id="appSection" class="hidden">
+      <p>স্বাগতম, <strong id="displayUser"></strong> (<span id="displayRole"></span>) | <button onclick="logout()" style="background:#dc2626; padding:5px 10px;">লগআউট</button></p>
+
+      <!-- সাপ্তাহিক রোস্টার -->
+      <div class="card">
+        <h2>📅 সাপ্তাহিক ডিউটি তালিকা</h2>
+        <div id="adminControls" class="hidden">
+          <select id="daySelect">
+            <option value="Sunday">Sunday</option><option value="Monday">Monday</option>
+            <option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option>
+            <option value="Thursday">Thursday</option><option value="Friday">Friday</option>
+            <option value="Saturday">Saturday</option>
+          </select>
+          <input type="text" id="cooking" placeholder="🍲 রান্না">
+          <input type="text" id="kitchenClean" placeholder="🫧 Kitchen Clean">
+          <input type="text" id="dishes" placeholder="🍽 বাসন-প্লেট">
+          <input type="text" id="roomClean" placeholder="🧹 Room Clean">
+          <input type="text" id="market" placeholder="🛒 বাজার">
+          <input type="text" id="washroomClean" placeholder="🚿 Washroom Clean">
+          <button onclick="saveRoster()">ডিউটি সেভ করুন</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>দিন</th><th>🍲 রান্না</th><th>🫧 Kitchen</th><th>🍽 বাসন</th><th>🧹 Room</th><th>🛒 বাজার</th><th>🚿 Washroom</th></tr>
+          </thead>
+          <tbody id="rosterTable"></tbody>
+        </table>
+      </div>
+
+      <!-- প্রাইভেট অভিযোগ ও মন্তব্য বোর্ড -->
+      <div class="card">
+        <h2>💬 প্রাইভেট মন্তব্য ও অভিযোগ বোর্ড</h2>
+        <input type="text" id="mentionedUser" placeholder="কার সম্পর্কে মন্তব্য? (নাম)">
+        <select id="dutyTag">
+          <option value="Cooking">Cooking</option><option value="Kitchen Clean">Kitchen Clean</option>
+          <option value="Dishes">Dishes</option><option value="Room Clean">Room Clean</option>
+          <option value="Market">Market</option><option value="Washroom Clean">Washroom Clean</option>
+        </select><br>
+        <textarea id="commentMsg" rows="2" style="width:95%;" placeholder="আপনার মন্তব্য বা অভিযোগ লিখুন..."></textarea><br>
+        <button onclick="postComment()">মন্তব্য পাঠান</button>
+        <div id="commentsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = JSON.parse(localStorage.getItem('user'));
+
+    function togglePin() {
+      document.getElementById('adminPin').classList.toggle('hidden', document.getElementById('userRole').value !== 'admin');
+    }
+
+    async function loginUser() {
+      const name = document.getElementById('userName').value.trim();
+      const role = document.getElementById('userRole').value;
+      const pin = document.getElementById('adminPin').value;
+      if (!name) return alert('নাম লিখুন!');
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, role, pin })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+
+      currentUser = data.user;
+      localStorage.setItem('user', JSON.stringify(currentUser));
+      initApp();
+    }
+
+    function logout() {
+      localStorage.removeItem('user');
+      location.reload();
+    }
+
+    function initApp() {
+      if (!currentUser) return;
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('displayUser').innerText = currentUser.name;
+      document.getElementById('displayRole').innerText = currentUser.role.toUpperCase();
+      if (currentUser.role === 'admin') document.getElementById('adminControls').classList.remove('hidden');
+      loadRoster();
+      loadComments();
+    }
+
+    async function loadRoster() {
+      const res = await fetch('/api/roster');
+      const data = await res.json();
+      const tbody = document.getElementById('rosterTable');
+      tbody.innerHTML = data.map(r => `<tr>
+        <td><b>${r.day}</b></td><td>${r.cooking}</td><td>${r.kitchenClean}</td>
+        <td>${r.dishes}</td><td>${r.roomClean}</td><td>${r.market}</td><td>${r.washroomClean}</td>
+      </tr>`).join('');
+    }
+
+    async function saveRoster() {
+      const day = document.getElementById('daySelect').value;
+      const body = {
+        cooking: document.getElementById('cooking').value,
+        kitchenClean: document.getElementById('kitchenClean').value,
+        dishes: document.getElementById('dishes').value,
+        roomClean: document.getElementById('roomClean').value,
+        market: document.getElementById('market').value,
+        washroomClean: document.getElementById('washroomClean').value
+      };
+      await fetch(`/api/roster/${day}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      alert(`${day}-এর ডিউটি ডাটাবেসে সেভ হয়েছে!`);
+      loadRoster();
+    }
+
+    async function postComment() {
+      const body = {
+        authorName: currentUser.name,
+        mentionedUser: document.getElementById('mentionedUser').value,
+        dutyTag: document.getElementById('dutyTag').value,
+        message: document.getElementById('commentMsg').value
+      };
+      if (!body.mentionedUser || !body.message) return alert('সব ঘর পূরণ করুন!');
+      await fetch('/api/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      document.getElementById('commentMsg').value = '';
+      loadComments();
+    }
+
+    async function loadComments() {
+      const res = await fetch(`/api/comments?userName=${currentUser.name}&role=${currentUser.role}`);
+      const data = await res.json();
+      document.getElementById('commentsList').innerHTML = data.map(c => `
+        <div class="comment-box">
+          <strong>${c.authorName}</strong> ➡️ <b>${c.mentionedUser}</b> [${c.dutyTag}]<br>
+          <p style="margin:5px 0;">${c.message}</p>
+        </div>
+      `).join('');
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
